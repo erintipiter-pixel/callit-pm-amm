@@ -40,7 +40,14 @@ export default function PortfolioPage() {
         getAssociatedTokenAddressSync(readClient.yesMint(pda), publicKey),
         getAssociatedTokenAddressSync(readClient.noMint(pda), publicKey),
       ]);
-      const infos = await connection.getMultipleAccountsInfo(atas);
+      // Batched RPC calls of at most 100 accounts each — the public devnet
+      // RPC rejects a single getMultipleAccountsInfo for all ~886 ATAs
+      // (HTTP 413 "Request body too large").
+      const infos: (import("@solana/web3.js").AccountInfo<Buffer> | null)[] = [];
+      for (let i = 0; i < atas.length; i += 100) {
+        const chunk = await connection.getMultipleAccountsInfo(atas.slice(i, i + 100));
+        infos.push(...chunk);
+      }
       const out: Position[] = [];
       all.forEach(({ publicKey: pda, account }: { publicKey: import("@solana/web3.js").PublicKey; account: MarketAccount }, i) => {
         const yes = infos[2 * i]?.data ? tokenAmount(infos[2 * i]!.data) : 0;
